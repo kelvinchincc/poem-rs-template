@@ -1,6 +1,6 @@
 # Poem Template
 
-A starter template for building a REST API in Rust with [Poem](https://github.com/poem-web/poem) and [poem-openapi](https://github.com/poem-web/poem-openapi). It ships with a small Todo API, Swagger UI, typed error responses, and a `tasks.py` dev task that restarts the server on file changes.
+A starter template for building a REST API in Rust with [Poem](https://github.com/poem-web/poem) and [poem-openapi](https://github.com/poem-web/poem-openapi). It ships with a small Todo API, Swagger UI, typed error responses, a SQLite database with migrations (via [sqlx](https://github.com/launchbadge/sqlx)), CORS, and a `tasks.py` dev task that restarts the server on file changes.
 
 ## Project structure
 
@@ -13,8 +13,12 @@ A starter template for building a REST API in Rust with [Poem](https://github.co
 ├── dockerfile          # Multi-stage container build (cargo-chef)
 ├── agents.md           # Guidelines for AI coding agents
 ├── claude.md           # Guidelines for Claude Code
+├── data/               # SQLite database file lives here (contents git-ignored)
+│   └── .gitignore
+├── migrations/         # sqlx SQL migrations, run on startup
+│   └── .keep
 └── src/
-    ├── main.rs         # Entry point: builds the server, routes, and logging
+    ├── main.rs         # Entry point: builds app state, DB pool, routes, CORS, and logging
     ├── controller/     # OpenAPI endpoints, one module per resource
     │   ├── mod.rs      # API tags shared by all controllers
     │   └── todo.rs     # TodoController: GET /todo, POST /todo
@@ -22,21 +26,34 @@ A starter template for building a REST API in Rust with [Poem](https://github.co
     │   ├── mod.rs
     │   ├── get_todo_api.rs    # GET /todo response types
     │   └── post_todo_api.rs   # POST /todo request and response types
+    ├── entity/         # Database row types
+    │   └── mod.rs
     ├── error/          # Error handling
     │   ├── mod.rs
-    │   └── service.rs  # ServiceError enum and the `api_errors!` macro
+    │   └── service.rs  # ServiceError enum, create_err helper, and the `api_errors!` macro
+    ├── repo/           # Data access layer
+    │   ├── mod.rs
+    │   ├── base_repo/  # Repository trait shared by all backends
+    │   │   └── mod.rs
+    │   └── sqlite_repo/ # SQLite implementation
+    │       └── mod.rs
     └── types/          # Shared types used across modules
         ├── mod.rs
+        ├── app_state.rs # AppState: shared state injected into handlers
+        ├── db_pool.rs   # DbPool enum over the supported database pools
         └── responses.rs # BaseResponse<T>, ErrorResponse, and the api_response! macro
 ```
 
 How the pieces fit together:
 
-- **`main.rs`** mounts the OpenAPI service under `/api` and Swagger UI under `/docs`, then listens on `0.0.0.0:3000`.
+- **`main.rs`** opens the SQLite database at `./data/library-simulator.db` (created if missing), runs the migrations in `migrations/`, and puts the resulting `AppState` into the app. It mounts the OpenAPI service under `/api` and Swagger UI under `/docs`, applies CORS (`Cors::new()`), then listens on `0.0.0.0:3000`.
 - **`controller/`** holds the endpoints. Each controller is an `impl` block annotated with `#[OpenApi]`.
 - **`dto/`** holds the structs that are serialized to and from JSON. They derive `Object` (for the request/response body) and `ApiResponse` (for the status codes).
-- **`error/`** defines `ServiceError`. The `api_errors!` macro generates an error enum for an endpoint and maps each `ServiceError` variant to an HTTP status. Anything unmapped becomes a `500`.
-- **`types/`** holds generic wrappers. `BaseResponse<T>` wraps success data with a message, and `ErrorResponse` wraps error messages. The `api_response!` macro generates a success response enum for an endpoint, with the status code and optional body type and description.
+- **`entity/`** holds the types that map to database rows.
+- **`repo/`** holds the data access layer. `base_repo/` defines the shared repository interface, and `sqlite_repo/` implements it for SQLite.
+- **`types/`** holds shared types. `AppState` carries the shared state (currently `db_pool`) and is read by handlers from the request data. `DbPool` is an enum over the supported database pools (currently `Sqlite`). `BaseResponse<T>` wraps success data with a message, and `ErrorResponse` wraps error messages. The `api_response!` macro generates a success response enum for an endpoint, with the status code and optional body type and description.
+- **`migrations/`** holds the SQL schema files that sqlx applies in order at startup. The `sqlx::migrate!` macro embeds them in the binary at compile time, so changing a migration requires a rebuild. Note: the `.sql` files in `migrations/` are watched by `invoke dev`.
+- **`error/`** defines `ServiceError`, which now includes a `Conflict` variant. The `create_err` helper builds a variant from an optional message, falling back to `Something went wrong`. The `api_errors!` macro generates an error enum for an endpoint and maps each `ServiceError` variant to an HTTP status. The generated enum also implements `Default`, `From<String>`, and `From<color_eyre::Report>`, which all return a `500`. Anything unmapped becomes a `500`.
 
 ## Prerequisites
 
@@ -167,10 +184,12 @@ cargo new my-project
 cd my-project
 ```
 
-Copy the template's `src/` directory and `tasks.py` into the new project, replacing the generated `src/main.rs`:
+Copy the template's `src/` directory, `migrations/`, `data/`, and `tasks.py` into the new project, replacing the generated `src/main.rs`:
 
 ```sh
 cp -r /path/to/poem-oai-test-macro/src/. src/
+cp -r /path/to/poem-oai-test-macro/migrations .
+cp -r /path/to/poem-oai-test-macro/data .
 cp /path/to/poem-oai-test-macro/tasks.py .
 ```
 
@@ -180,6 +199,7 @@ Then add the dependencies without version pins, so cargo resolves the latest ver
 cargo add poem
 cargo add poem-openapi --features swagger-ui
 cargo add serde --features derive
+cargo add sqlx --features chrono,runtime-tokio,sqlite,migrate
 cargo add tokio --features rt-multi-thread,tracing
 cargo add color-eyre log thiserror tracing tracing-error tracing-subscriber
 ```
@@ -193,15 +213,17 @@ invoke dev
 
 The `cargo new` command already sets `edition` for you. Make sure it is `2024` in `Cargo.toml`, since the template code uses that edition.
 
-Finally, update `API_TITLE`, `API_VERSION`, and `API_IP` in `src/main.rs` to match your project.
+Finally, update `API_TITLE`, `API_VERSION`, and `API_IP` in `src/main.rs` to match your project. The database file name, `library-simulator.db`, is also hardcoded in `create_app_state` in `src/main.rs`; change it too.
 
 ## Adding a new endpoint
 
 1. Add request and response types in `src/dto/`, and register the module in `src/dto/mod.rs`.
-2. Add an `#[OpenApi]` impl in `src/controller/`, or add methods to an existing one.
-3. Declare the error variants with `api_errors!`, using a `ServiceError` variant name.
-4. Declare the success response with `api_response!`, giving the status code and, if there is a body, the data type.
-5. Register the controller in `main.rs` if it is a new one.
+2. If the endpoint reads or writes the database, add row types in `src/entity/` and data access code in `src/repo/`. Register new modules in their `mod.rs` files.
+3. Add an `#[OpenApi]` impl in `src/controller/`, or add methods to an existing one. Get the database pool from the request data (`AppState` in `src/types/`).
+4. Declare the error variants with `api_errors!`, using a `ServiceError` variant name.
+5. Declare the success response with `api_response!`, giving the status code and, if there is a body, the data type.
+6. Register the controller in `main.rs` if it is a new one.
+7. For schema changes, add a new file in `migrations/` (sqlx runs them in filename order at startup).
 
 ## License
 
