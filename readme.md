@@ -213,7 +213,7 @@ invoke dev
 
 The `cargo new` command already sets `edition` for you. Make sure it is `2024` in `Cargo.toml`, since the template code uses that edition.
 
-Finally, update `API_TITLE`, `API_VERSION`, and `API_IP` in `src/main.rs` to match your project. The database file name, `library-simulator.db`, is also hardcoded in `create_app_state` in `src/main.rs`; change it too.
+Finally, update `API_TITLE`, `API_VERSION`, and `API_IP` in `src/main.rs` to match your project. The database file name, `todos.db`, is also hardcoded in `create_app_state` in `src/main.rs`; change it too.
 
 ## Adding a new endpoint
 
