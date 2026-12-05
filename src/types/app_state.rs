@@ -3,6 +3,7 @@
 use crate::types::db_pool::DbPool;
 
 #[derive(Debug, Clone)]
+#[allow(unused)]
 pub struct AppState {
     pub db_pool: DbPool,
 }

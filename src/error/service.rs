@@ -10,6 +10,8 @@ pub enum ServiceError {
     Conflict(String),
     #[error("Not Found: {0}")]
     NotFound(String),
+    #[error("Not Implemented: {0}")]
+    NotImplemented(String),
     #[error("Bad Request: {0}")]
     BadRequest(String),
     #[error("Unauthorized: {0}")]
@@ -95,4 +97,25 @@ macro_rules! api_errors {
             }
         }
     };
+}
+
+api_errors!(pub NotImplementedError {
+    NotImplemented = 501 => "The requested operation is not implemented",
+});
+
+impl NotImplementedError {
+    pub fn new(msg: Option<String>) -> Self {
+        create_err(
+            Self::NotImplemented,
+            msg.or_else(|| {
+                "The requested operation is not implemented"
+                    .to_string()
+                    .into()
+            }),
+        )
+    }
+
+    pub fn default() -> Self {
+        Self::new(None)
+    }
 }
