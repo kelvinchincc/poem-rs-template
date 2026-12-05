@@ -7,7 +7,7 @@ use crate::{
     api_errors, api_response,
     controller::ApiTag,
     dto::{get_todo_api::GetTodoResponses, post_todo_api::PostTodoRequest},
-    error::service::ServiceError,
+    error::service::{ServiceError, create_err},
 };
 
 pub struct TodoController;
@@ -17,8 +17,10 @@ impl TodoController {
     #[oai(path = "/todo", method = "get")]
     pub async fn get_todo(&self) -> Result<GetTodoResponseType, GetTodoError> {
         // Simulate a service error
-        let service_error = ServiceError::NotFound("Todo item not found".to_string());
-        Err(service_error.into())
+        Err(create_err(
+            GetTodoError::NotFound,
+            Some("Todo item not found".to_string()),
+        ))
     }
 
     #[oai(path = "/todo", method = "post")]
@@ -28,8 +30,8 @@ impl TodoController {
     ) -> Result<PostTodoResponseType, PostTodoError> {
         info!("body: {}", body.to_json().unwrap());
 
-        // Err(ServiceError::InternalServerError(Some("Simulated".into())).into())
-        Ok(PostTodoResponseType::Success)
+        // Err(PostTodoError::from("Simulated".to_string())) // Return internal server error
+        Ok(Default::default())
     }
 }
 

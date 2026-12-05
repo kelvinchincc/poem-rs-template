@@ -4,6 +4,10 @@ use poem_openapi::payload::Json;
 
 use crate::types::responses::ErrorResponse;
 
+const INTERNAL_SERVER_ERROR_MSG: &str = "Internal Server Error";
+const COMMON_ERROR_MSG: &str = "Something went wrong";
+const NOT_IMPLEMENTED_MSG: &str = "The requested operation is not implemented";
+
 #[derive(Debug, thiserror::Error)]
 pub enum ServiceError {
     #[error("Conflict: {0}")]
@@ -16,7 +20,7 @@ pub enum ServiceError {
     BadRequest(String),
     #[error("Unauthorized: {0}")]
     Unauthorized(String),
-    #[error("Internal Server Error: {}", _0.as_deref().unwrap_or("Internal Server Error"))]
+    #[error("Internal Server Error: {}", _0.as_deref().unwrap_or(INTERNAL_SERVER_ERROR_MSG))]
     InternalServerError(Option<String>),
 }
 
@@ -25,7 +29,7 @@ pub enum ServiceError {
 pub fn create_err<E>(variant: impl FnOnce(Json<ErrorResponse>) -> E, msg: Option<String>) -> E {
     let body = match msg {
         Some(m) => ErrorResponse::from(m),
-        None => ErrorResponse::from("Something went wrong".to_string()),
+        None => ErrorResponse::from(COMMON_ERROR_MSG.to_string()),
     };
     variant(Json(body))
 }
@@ -99,19 +103,37 @@ macro_rules! api_errors {
     };
 }
 
-api_errors!(pub NotImplementedError {
+api_errors!(pub NotImplementedError{
     NotImplemented = 501 => "The requested operation is not implemented",
 });
 
 impl NotImplementedError {
+    /// Creates a `501` error with `msg`, or the default message if `None`.
     pub fn new(msg: Option<String>) -> Self {
         create_err(
             Self::NotImplemented,
-            msg.or_else(|| {
-                "The requested operation is not implemented"
-                    .to_string()
-                    .into()
-            }),
+            msg.or_else(|| NOT_IMPLEMENTED_MSG.to_string().into()),
+        )
+    }
+
+    /// Shorthand for an unimplemented endpoint: returns a `501` with the default message.
+    ///
+    /// This is intentionally an inherent method, not the `Default` trait impl. The macro's
+    /// `Default` returns a `500`, which is the fallback for unexpected errors. Use
+    /// `NotImplementedError::default()` (or `new(None)`) for endpoints that are not built yet,
+    /// instead of writing a custom `api_errors!` enum for them.
+    pub fn default() -> Self {
+        Self::new(None)
+    }
+}
+
+api_errors!(pub DefaultServiceError {});
+
+impl DefaultServiceError {
+    pub fn new(msg: Option<String>) -> Self {
+        create_err(
+            Self::InternalServerError,
+            msg.or_else(|| INTERNAL_SERVER_ERROR_MSG.to_string().into()),
         )
     }
 
