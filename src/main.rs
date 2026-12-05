@@ -52,8 +52,8 @@ fn init_env() -> Result<()> {
 }
 
 async fn create_app_state() -> Result<AppState> {
-    let db_options = sqlx::sqlite::SqliteConnectOptions::from_str("./data/library-simulator.db")?
-        .create_if_missing(true);
+    let db_options =
+        sqlx::sqlite::SqliteConnectOptions::from_str("./data/todos.db")?.create_if_missing(true);
     let db_pool = sqlx::SqlitePool::connect_with(db_options).await?;
     migrate_sqlite(&db_pool).await?;
     Ok(AppState::new(DbPool::Sqlite(db_pool)))
