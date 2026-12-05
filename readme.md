@@ -46,7 +46,7 @@ A starter template for building a REST API in Rust with [Poem](https://github.co
 
 How the pieces fit together:
 
-- **`main.rs`** opens the SQLite database at `./data/library-simulator.db` (created if missing), runs the migrations in `migrations/`, and puts the resulting `AppState` into the app. It mounts the OpenAPI service under `/api` and Swagger UI under `/docs`, applies CORS (`Cors::new()`), then listens on `0.0.0.0:3000`.
+- **`main.rs`** opens the SQLite database at `./data/todos.db` (created if missing), runs the migrations in `migrations/`, and puts the resulting `AppState` into the app. It mounts the OpenAPI service under `/api` and Swagger UI under `/docs`, applies CORS (`Cors::new()`), then listens on `0.0.0.0:3000`.
 - **`controller/`** holds the endpoints. Each controller is an `impl` block annotated with `#[OpenApi]`.
 - **`dto/`** holds the structs that are serialized to and from JSON. They derive `Object` (for the request/response body) and `ApiResponse` (for the status codes).
 - **`entity/`** holds the types that map to database rows.
