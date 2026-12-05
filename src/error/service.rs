@@ -1,7 +1,13 @@
 // __LICENSE__
 
+use poem_openapi::payload::Json;
+
+use crate::types::responses::ErrorResponse;
+
 #[derive(Debug, thiserror::Error)]
 pub enum ServiceError {
+    #[error("Conflict: {0}")]
+    Conflict(String),
     #[error("Not Found: {0}")]
     NotFound(String),
     #[error("Bad Request: {0}")]
@@ -10,6 +16,16 @@ pub enum ServiceError {
     Unauthorized(String),
     #[error("Internal Server Error: {}", _0.as_deref().unwrap_or("Internal Server Error"))]
     InternalServerError(Option<String>),
+}
+
+#[allow(unused)]
+/// Creates a `ServiceError` variant with an optional message.
+pub fn create_err<E>(variant: impl FnOnce(Json<ErrorResponse>) -> E, msg: Option<String>) -> E {
+    let body = match msg {
+        Some(m) => ErrorResponse::from(m),
+        None => ErrorResponse::from("Something went wrong".to_string()),
+    };
+    variant(Json(body))
 }
 
 #[macro_export]
@@ -27,7 +43,30 @@ macro_rules! api_errors {
             InternalServerError(poem_openapi::payload::Json<$crate::types::responses::ErrorResponse>),
         }
 
+        impl Default for $name {
+            /// Returns a default `InternalServerError` response.
+            fn default() -> Self {
+                Self::InternalServerError(poem_openapi::payload::Json($crate::types::responses::ErrorResponse::internal_default()))
+            }
+        }
+
+        impl From<String> for $name {
+            /// Converts a string into an `InternalServerError` response.
+            fn from(message: String) -> Self {
+                Self::InternalServerError(poem_openapi::payload::Json($crate::types::responses::ErrorResponse::from(message)))
+            }
+        }
+
+        impl From<color_eyre::Report> for $name {
+            /// Converts a `color_eyre::Report` into an `InternalServerError` response.
+            fn from(e: color_eyre::Report) -> Self {
+                log::error!("Internal server error: {e:?}");
+                Self::InternalServerError(poem_openapi::payload::Json($crate::types::responses::ErrorResponse::internal_default()))
+            }
+        }
+
         impl From<$crate::error::service::ServiceError> for $name {
+            /// Converts a `ServiceError` into the corresponding API error response.
             fn from(e: $crate::error::service::ServiceError) -> Self {
                 use $crate::error::service::ServiceError;
                 use $crate::types::responses::ErrorResponse;
